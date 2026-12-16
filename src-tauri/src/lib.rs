@@ -1,8 +1,21 @@
+pub mod commands;
+pub mod error;
+pub mod models;
+pub mod state;
+
+use state::AppState;
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .manage(AppState::default())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
+        .invoke_handler(tauri::generate_handler![
+            commands::models_cmd::get_models_status,
+            commands::models_cmd::download_model,
+            commands::models_cmd::delete_model,
+        ])
         .run(tauri::generate_context!())
         .expect("error while running Kuto application");
 }

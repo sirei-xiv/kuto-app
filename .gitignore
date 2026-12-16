@@ -14,7 +14,7 @@ src-tauri/gen/
 # AI Models (local-first, downloaded on demand)
 *.onnx
 *.onnx.part
-models/
+/models/
 
 # Environment & Logs
 .env
