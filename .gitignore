@@ -1,0 +1,32 @@
+# Dependencies
+node_modules/
+
+# Frontend build outputs
+build/
+.svelte-kit/
+.vite/
+dist/
+
+# Tauri / Rust build artifacts
+src-tauri/target/
+src-tauri/gen/
+
+# AI Models (local-first, downloaded on demand)
+*.onnx
+*.onnx.part
+models/
+
+# Environment & Logs
+.env
+.env.*
+*.log
+npm-debug.log*
+
+# OS & Editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+.idea/
+.vscode/*
+!.vscode/extensions.json
