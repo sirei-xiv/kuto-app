@@ -1,4 +1,5 @@
 pub mod commands;
+pub mod engine;
 pub mod error;
 pub mod models;
 pub mod state;
@@ -15,6 +16,8 @@ pub fn run() {
             commands::models_cmd::get_models_status,
             commands::models_cmd::download_model,
             commands::models_cmd::delete_model,
+            commands::image_cmd::process_single_image,
+            commands::image_cmd::export_image,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Kuto application");

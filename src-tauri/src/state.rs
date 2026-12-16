@@ -10,7 +10,7 @@ pub struct CachedSession {
 }
 
 pub struct AppState {
-    pub cached_session: Mutex<Option<CachedSession>>,
+    pub cached_session: Arc<Mutex<Option<CachedSession>>>,
     pub batch_cancel_flag: Arc<AtomicBool>,
     pub downloading_models: Mutex<HashSet<String>>,
 }
@@ -18,7 +18,7 @@ pub struct AppState {
 impl Default for AppState {
     fn default() -> Self {
         Self {
-            cached_session: Mutex::new(None),
+            cached_session: Arc::new(Mutex::new(None)),
             batch_cancel_flag: Arc::new(AtomicBool::new(false)),
             downloading_models: Mutex::new(HashSet::new()),
         }
