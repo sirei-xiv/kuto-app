@@ -9,8 +9,10 @@ use tauri::{AppHandle, Emitter, State, Window};
 
 use crate::engine::inference::remove_background;
 use crate::engine::processor::{
-    add_padding, auto_trim, resize_max_width, save_encoded_image, OutputFormat,
+    add_padding, auto_trim, refine_ai_result, resize_max_width, save_encoded_image, OutputFormat,
+    RemovalMode,
 };
+use crate::engine::solid_bg::{parse_optional_bg_color, remove_solid_background, SolidBgOptions};
 use crate::error::AppError;
 use crate::models::manager::{find_model_spec, model_file_path};
 use crate::state::AppState;
@@ -19,13 +21,50 @@ pub const EVENT_BATCH_PROGRESS: &str = "batch-progress";
 
 const SUPPORTED_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "webp"];
 
+fn default_model_id() -> String {
+    "silueta".to_string()
+}
+
+fn default_mask_sharpness() -> u8 {
+    35
+}
+
+fn default_tolerance() -> u8 {
+    22
+}
+
+fn default_smoothness() -> u8 {
+    12
+}
+
+fn default_true() -> bool {
+    true
+}
+
 #[derive(Debug, Clone, Deserialize)]
 pub struct BatchRequest {
     pub input_paths: Vec<String>,
     pub output_dir: String,
     pub suffix: String,
     pub remove_background: bool,
+    #[serde(default)]
+    pub removal_mode: RemovalMode,
+    #[serde(default = "default_model_id")]
     pub model_id: String,
+    #[serde(default = "default_mask_sharpness")]
+    pub mask_sharpness: u8,
+    #[serde(default)]
+    pub edge_erode: u8,
+    #[serde(default)]
+    pub bg_color: Option<String>,
+    #[serde(default = "default_tolerance")]
+    pub tolerance: u8,
+    #[serde(default = "default_smoothness")]
+    pub smoothness: u8,
+    #[serde(default = "default_true")]
+    pub remove_inner_holes: bool,
+    #[serde(default = "default_true")]
+    pub decontaminate_edges: bool,
     pub auto_trim: bool,
     pub alpha_threshold: u8,
     pub padding: u32,
@@ -207,7 +246,7 @@ pub async fn run_batch(
         ));
     }
 
-    let model_info = if request.remove_background {
+    let model_info = if request.remove_background && request.removal_mode == RemovalMode::Ai {
         let spec = find_model_spec(&request.model_id)?;
         let path = model_file_path(&app, spec)?;
         if !path.is_file() {
@@ -259,8 +298,31 @@ pub async fn run_batch(
                     AppError::Image(format!("Image illisible ({e})"))
                 })?;
 
-                let mut rgba = if let Some((spec, ref model_path)) = model_info {
-                    remove_background(&cached_session, spec, model_path, &img)?
+                let mut rgba = if request.remove_background {
+                    match request.removal_mode {
+                        RemovalMode::Ai => {
+                            let (spec, model_path) = model_info
+                                .as_ref()
+                                .expect("modèle ONNX vérifié avant le lot");
+                            let raw = remove_background(&cached_session, spec, model_path, &img)?;
+                            refine_ai_result(
+                                raw,
+                                request.mask_sharpness,
+                                request.edge_erode,
+                                request.decontaminate_edges,
+                            )
+                        }
+                        RemovalMode::SolidBg => {
+                            let options = SolidBgOptions {
+                                bg_color: parse_optional_bg_color(request.bg_color.as_deref()),
+                                tolerance: request.tolerance,
+                                smoothness: request.smoothness,
+                                remove_inner_holes: request.remove_inner_holes,
+                                decontaminate_edges: request.decontaminate_edges,
+                            };
+                            remove_solid_background(&img.to_rgba8(), &options)
+                        }
+                    }
                 } else {
                     img.to_rgba8()
                 };

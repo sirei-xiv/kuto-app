@@ -169,7 +169,7 @@ fn postprocess_mask(
             &small_mask,
             orig_w,
             orig_h,
-            FilterType::Triangle,
+            FilterType::CatmullRom,
         ))
     }
 }
@@ -179,7 +179,12 @@ fn apply_mask_to_rgba(original: &RgbaImage, mask: &GrayImage) -> RgbaImage {
     for (x, y, pixel) in output.enumerate_pixels_mut() {
         let mask_alpha = mask.get_pixel(x, y)[0] as u16;
         let orig_alpha = pixel[3] as u16;
-        pixel[3] = ((orig_alpha * mask_alpha + 127) / 255) as u8;
+        let alpha = ((orig_alpha * mask_alpha + 127) / 255) as u8;
+        if alpha == 0 {
+            *pixel = image::Rgba([0, 0, 0, 0]);
+        } else {
+            pixel[3] = alpha;
+        }
     }
     output
 }

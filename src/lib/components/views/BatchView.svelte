@@ -30,9 +30,10 @@
 		runBatch,
 		scanImageFolder
 	} from '$lib/api/tauri';
+	import ToggleSwitch from '$lib/components/ui/ToggleSwitch.svelte';
 	import Dropzone from '$lib/components/workspace/Dropzone.svelte';
 	import { appState } from '$lib/stores/appState.svelte';
-	import type { BatchSummary, OutputFormat } from '$lib/types';
+	import type { BatchSummary, OutputFormat, RemovalMode } from '$lib/types';
 
 	type QueueStatus = 'pending' | 'success' | 'error';
 
@@ -54,7 +55,16 @@
 
 	// Pipeline Batch
 	let removeBackground = $state<boolean>(true);
+	let removalMode = $state<RemovalMode>('ai');
 	let selectedModelId = $state<string>(appState.activeModel?.id ?? 'silueta');
+	let maskSharpness = $state<number>(35);
+	let edgeErode = $state<number>(0);
+	let solidBgColor = $state<string | null>(null);
+	let solidCustomHex = $state<string>('#FFFFFF');
+	let tolerance = $state<number>(22);
+	let smoothness = $state<number>(12);
+	let removeInnerHoles = $state<boolean>(true);
+	let decontaminateEdges = $state<boolean>(true);
 	let autoTrim = $state<boolean>(false);
 	let alphaThreshold = $state<number>(10);
 	let padding = $state<number>(0);
@@ -65,6 +75,17 @@
 	let maxWidth = $state<number>(1200);
 	let outputDir = $state<string>('');
 	let suffix = $state<string>('_clean');
+
+	const solidBgPresets = [
+		{ label: 'Blanc', hex: '#FFFFFF' },
+		{ label: 'Noir', hex: '#09090B' }
+	];
+
+	function handleSolidColorInput(event: Event): void {
+		const value = (event.currentTarget as HTMLInputElement).value.toUpperCase();
+		solidCustomHex = value;
+		solidBgColor = value;
+	}
 
 	$effect(() => {
 		const installed = appState.installedModels;
@@ -77,11 +98,13 @@
 		queue.length > 0 ? Math.min(100, (completedCount / queue.length) * 100) : 0
 	);
 
+	let needsAiModel = $derived(removeBackground && removalMode === 'ai');
+
 	let canStartBatch = $derived(
 		!running &&
 			queue.length > 0 &&
 			outputDir.trim().length > 0 &&
-			(!removeBackground || appState.hasAnyModel)
+			(!needsAiModel || appState.hasAnyModel)
 	);
 
 	let unlistenBatch: (() => void) | null = null;
@@ -238,7 +261,15 @@
 				output_dir: outputDir,
 				suffix,
 				remove_background: removeBackground,
+				removal_mode: removalMode,
 				model_id: selectedModelId,
+				mask_sharpness: maskSharpness,
+				edge_erode: edgeErode,
+				bg_color: solidBgColor,
+				tolerance,
+				smoothness,
+				remove_inner_holes: removeInnerHoles,
+				decontaminate_edges: decontaminateEdges,
 				auto_trim: autoTrim,
 				alpha_threshold: alphaThreshold,
 				padding,
@@ -326,13 +357,12 @@
 				</button>
 
 				<label
-					class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-zinc-800/80 bg-zinc-900/50 px-2.5 py-1.5 text-[11px] text-zinc-400 select-none"
+					class="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-zinc-800/80 bg-zinc-900/50 px-2.5 py-1.5 text-[11px] text-zinc-400 select-none"
 				>
-					<input
-						type="checkbox"
+					<ToggleSwitch
 						bind:checked={recursiveFolderScan}
 						disabled={running}
-						class="h-3.5 w-3.5 accent-[#00D1B2]"
+						ariaLabel="Inclure les sous-dossiers"
 					/>
 					Sous-dossiers (récursif)
 				</label>
@@ -511,52 +541,253 @@
 	<!-- Inspecteur droit (300px) -->
 	<aside class="flex h-full w-[300px] shrink-0 flex-col border-l border-zinc-800 bg-zinc-900">
 		<div class="flex-1 space-y-5 overflow-y-auto p-4">
-			<!-- Détourage IA (activable/désactivable) -->
+			<!-- Détourage (activable/désactivable) -->
 			<div class="space-y-3">
 				<h2 class="text-xs font-semibold tracking-wider text-zinc-400 uppercase">
-					Pipeline IA
+					Détourage
 				</h2>
 
 				<label
 					class="flex cursor-pointer items-center justify-between gap-3 rounded-lg border border-zinc-800 bg-zinc-950/60 p-3"
 				>
 					<div>
-						<span class="block text-xs font-medium text-zinc-200">Détourage IA</span>
+						<span class="block text-xs font-medium text-zinc-200">Supprimer l’arrière-plan</span>
 						<span class="block text-[11px] text-zinc-500">
 							Désactivez pour compression seule
 						</span>
 					</div>
-					<input
-						type="checkbox"
+					<ToggleSwitch
 						bind:checked={removeBackground}
 						disabled={running}
-						class="h-4 w-4 accent-[#00D1B2]"
+						ariaLabel="Activer la suppression d'arrière-plan"
 					/>
 				</label>
 
 				{#if removeBackground}
-					{#if appState.hasAnyModel}
-						<select
-							bind:value={selectedModelId}
+					<!-- Onglet segmenté IA / Fond uni -->
+					<div
+						role="tablist"
+						aria-label="Mode de détourage Batch"
+						class="grid grid-cols-2 gap-1 rounded-xl border border-zinc-800 bg-zinc-950 p-1"
+					>
+						<button
+							type="button"
+							role="tab"
 							disabled={running}
-							class="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 focus:border-[#00D8FF] focus:outline-none disabled:opacity-50"
+							aria-selected={removalMode === 'ai'}
+							onclick={() => (removalMode = 'ai')}
+							class="flex flex-col items-center justify-center gap-0.5 rounded-lg px-2 py-1.5 text-center transition-colors disabled:opacity-50 {removalMode ===
+							'ai'
+								? 'bg-zinc-800 text-zinc-100 ring-1 ring-[#00D1B2]/50'
+								: 'text-zinc-400 hover:text-zinc-200'}"
 						>
-							{#each appState.models as model (model.id)}
-								<option value={model.id} disabled={!model.installed}>
-									{model.name} ({model.input_size}px){model.installed ? '' : ' — non installé'}
-								</option>
-							{/each}
-						</select>
-					{:else}
-						<div class="rounded-lg border border-amber-500/30 bg-amber-500/8 p-3 text-xs text-amber-300">
-							Aucun modèle IA installé.
-							<button
-								type="button"
-								onclick={() => appState.setTab('models')}
-								class="mt-1 block font-medium text-[#00D8FF] underline"
+							<span class="text-xs font-medium">IA (Photos)</span>
+							<span class="text-[10px] {removalMode === 'ai' ? 'text-[#00D8FF]' : 'text-zinc-500'}">
+								ONNX local
+							</span>
+						</button>
+
+						<button
+							type="button"
+							role="tab"
+							disabled={running}
+							aria-selected={removalMode === 'solid_bg'}
+							onclick={() => (removalMode = 'solid_bg')}
+							class="flex flex-col items-center justify-center gap-0.5 rounded-lg px-2 py-1.5 text-center transition-colors disabled:opacity-50 {removalMode ===
+							'solid_bg'
+								? 'bg-zinc-800 text-zinc-100 ring-1 ring-[#00D1B2]/50'
+								: 'text-zinc-400 hover:text-zinc-200'}"
+						>
+							<span class="text-xs font-medium">Fond uni / Logo</span>
+							<span
+								class="rounded-full px-1.5 py-px font-mono text-[9px] font-medium uppercase {removalMode ===
+								'solid_bg'
+									? 'bg-[#00D1B2]/18 text-[#00D1B2]'
+									: 'bg-zinc-900 text-zinc-500'}"
 							>
-								Télécharger Silueta (43 Mo)
-							</button>
+								Instantané
+							</span>
+						</button>
+					</div>
+
+					{#if removalMode === 'ai'}
+						{#if appState.hasAnyModel}
+							<div class="space-y-1.5">
+								<select
+									bind:value={selectedModelId}
+									disabled={running}
+									class="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 focus:border-[#00D8FF] focus:outline-none disabled:opacity-50"
+								>
+									{#each appState.models as model (model.id)}
+										<option value={model.id} disabled={!model.installed}>
+											{model.name} ({model.input_size}px){model.installed ? '' : ' — non installé'}
+										</option>
+									{/each}
+								</select>
+								<p class="text-[11px] leading-relaxed text-zinc-500">
+									<span class="text-zinc-300">isnet-general-use</span> offre une précision supérieure
+									sur les contours fins.
+								</p>
+							</div>
+						{:else}
+							<div class="rounded-lg border border-amber-500/30 bg-amber-500/8 p-3 text-xs text-amber-300">
+								Aucun modèle IA installé.
+								<button
+									type="button"
+									onclick={() => appState.setTab('models')}
+									class="mt-1 block font-medium text-[#00D8FF] underline"
+								>
+									Télécharger Silueta (43 Mo)
+								</button>
+							</div>
+						{/if}
+
+						<!-- Affinage des bords (IA) -->
+						<div class="space-y-2.5 rounded-lg border border-zinc-800/80 bg-zinc-950/40 p-2.5">
+							<p class="text-[11px] font-semibold tracking-wider text-zinc-400 uppercase">
+								Affinage des bords
+							</p>
+
+							<label class="flex cursor-pointer items-center justify-between gap-2 text-xs">
+								<span class="font-medium text-zinc-200">Anti-halo</span>
+								<ToggleSwitch
+									bind:checked={decontaminateEdges}
+									disabled={running}
+									ariaLabel="Activer l'anti-halo Batch"
+								/>
+							</label>
+
+							<div class="space-y-1">
+								<div class="flex items-center justify-between text-xs">
+									<span class="text-zinc-300">Netteté</span>
+									<span class="font-mono text-[#00D1B2]">{maskSharpness} %</span>
+								</div>
+								<input
+									type="range"
+									min={0}
+									max={100}
+									step={1}
+									bind:value={maskSharpness}
+									disabled={running}
+									class="w-full accent-[#00D1B2]"
+								/>
+							</div>
+
+							<div class="space-y-1">
+								<div class="flex items-center justify-between text-xs">
+									<span class="text-zinc-300">Érosion</span>
+									<span class="font-mono text-[#00D8FF]">{edgeErode} px</span>
+								</div>
+								<input
+									type="range"
+									min={0}
+									max={3}
+									step={1}
+									bind:value={edgeErode}
+									disabled={running}
+									class="w-full accent-[#00D1B2]"
+								/>
+							</div>
+						</div>
+					{:else}
+						<!-- Réglages Fond uni / Logo -->
+						<div class="space-y-2.5 rounded-lg border border-zinc-800/80 bg-zinc-950/40 p-2.5">
+							<div class="space-y-2">
+								<div class="flex items-center justify-between text-xs">
+									<span class="font-medium text-zinc-200">Couleur de fond</span>
+									<span class="font-mono text-[11px] text-[#00D8FF]">
+										{solidBgColor ?? 'Auto'}
+									</span>
+								</div>
+								<div class="flex items-center gap-2">
+									<button
+										type="button"
+										disabled={running}
+										onclick={() => (solidBgColor = null)}
+										class="rounded-md border px-2 py-1 text-[11px] font-medium transition-colors disabled:opacity-50 {solidBgColor ===
+										null
+											? 'border-[#00D1B2] bg-[#00D1B2]/15 text-[#00D1B2]'
+											: 'border-zinc-700 bg-zinc-900 text-zinc-400 hover:text-zinc-200'}"
+									>
+										Auto (coins)
+									</button>
+									{#each solidBgPresets as preset (preset.hex)}
+										<button
+											type="button"
+											disabled={running}
+											onclick={() => {
+												solidBgColor = preset.hex;
+												solidCustomHex = preset.hex;
+											}}
+											title={preset.label}
+											aria-label={`Fond ${preset.label}`}
+											class="h-6 w-6 rounded-md border transition-transform hover:scale-105 disabled:opacity-50 {solidBgColor?.toUpperCase() ===
+											preset.hex
+												? 'border-[#00D1B2] ring-2 ring-[#00D1B2]/40'
+												: 'border-zinc-700'}"
+											style="background-color: {preset.hex};"
+										></button>
+									{/each}
+									<input
+										type="color"
+										value={solidBgColor ?? solidCustomHex}
+										oninput={handleSolidColorInput}
+										disabled={running}
+										aria-label="Couleur de fond Batch personnalisée"
+										class="h-6 w-8 cursor-pointer rounded border border-zinc-700 bg-transparent disabled:opacity-50"
+									/>
+								</div>
+							</div>
+
+							<div class="space-y-1">
+								<div class="flex items-center justify-between text-xs">
+									<span class="text-zinc-300">Tolérance</span>
+									<span class="font-mono text-[#00D1B2]">{tolerance}</span>
+								</div>
+								<input
+									type="range"
+									min={0}
+									max={100}
+									step={1}
+									bind:value={tolerance}
+									disabled={running}
+									class="w-full accent-[#00D1B2]"
+								/>
+							</div>
+
+							<div class="space-y-1">
+								<div class="flex items-center justify-between text-xs">
+									<span class="text-zinc-300">Douceur des bords</span>
+									<span class="font-mono text-[#00D8FF]">{smoothness}</span>
+								</div>
+								<input
+									type="range"
+									min={0}
+									max={50}
+									step={1}
+									bind:value={smoothness}
+									disabled={running}
+									class="w-full accent-[#00D1B2]"
+								/>
+							</div>
+
+							<label class="flex cursor-pointer items-center justify-between gap-2 text-xs">
+								<span class="font-medium text-zinc-200">Vider les trous internes</span>
+								<ToggleSwitch
+									bind:checked={removeInnerHoles}
+									disabled={running}
+									ariaLabel="Vider les trous internes Batch"
+								/>
+							</label>
+
+							<label class="flex cursor-pointer items-center justify-between gap-2 text-xs">
+								<span class="font-medium text-zinc-200">Anti-halo</span>
+								<ToggleSwitch
+									bind:checked={decontaminateEdges}
+									disabled={running}
+									ariaLabel="Activer l'anti-halo Batch"
+								/>
+							</label>
 						</div>
 					{/if}
 				{/if}
@@ -572,11 +803,10 @@
 					class="flex cursor-pointer items-center justify-between rounded-lg border border-zinc-800 bg-zinc-950/60 p-3 text-xs"
 				>
 					<span class="font-medium text-zinc-200">Auto-Trim (alpha &gt; {alphaThreshold})</span>
-					<input
-						type="checkbox"
+					<ToggleSwitch
 						bind:checked={autoTrim}
 						disabled={running}
-						class="h-4 w-4 accent-[#00D1B2]"
+						ariaLabel="Activer Auto-Trim Batch"
 					/>
 				</label>
 
@@ -655,11 +885,10 @@
 				<div class="space-y-2 rounded-lg border border-zinc-800 bg-zinc-950/60 p-3">
 					<label class="flex cursor-pointer items-center justify-between text-xs">
 						<span class="font-medium text-zinc-200">Largeur max</span>
-						<input
-							type="checkbox"
+						<ToggleSwitch
 							bind:checked={enableMaxWidth}
 							disabled={running}
-							class="h-4 w-4 accent-[#00D1B2]"
+							ariaLabel="Activer la largeur max Batch"
 						/>
 					</label>
 					{#if enableMaxWidth}
@@ -730,7 +959,7 @@
 					type="button"
 					onclick={handleRunBatch}
 					disabled={!canStartBatch}
-					class="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#00D1B2] px-4 py-2.5 text-sm font-medium text-zinc-950 transition-colors hover:bg-[#00E5C3] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00D8FF] disabled:cursor-not-allowed disabled:opacity-40"
+					class="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#00D1B2] px-4 py-2.5 text-sm font-medium text-zinc-950 transition-colors hover:bg-[#00E5C3] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00D8FF] disabled:cursor-not-allowed disabled:bg-zinc-800 disabled:text-zinc-500 disabled:hover:bg-zinc-800"
 				>
 					<Play class="h-4 w-4 fill-current" />
 					Lancer le lot ({queue.length})

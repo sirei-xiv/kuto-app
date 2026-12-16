@@ -4,6 +4,8 @@ export type PreviewBg = 'checkerboard' | 'white' | 'black';
 
 export type OutputFormat = 'png' | 'webp' | 'jpg';
 
+export type RemovalMode = 'ai' | 'solid_bg';
+
 export type ToastKind = 'success' | 'error' | 'info';
 
 export interface ToastMessage {
@@ -34,7 +36,15 @@ export interface ModelDownloadProgress {
 export interface ProcessImageRequest {
 	input_path: string;
 	remove_background: boolean;
+	removal_mode?: RemovalMode;
 	model_id: string;
+	mask_sharpness?: number;
+	edge_erode?: number;
+	bg_color?: string | null;
+	tolerance?: number;
+	smoothness?: number;
+	remove_inner_holes?: boolean;
+	decontaminate_edges?: boolean;
 	auto_trim: boolean;
 	alpha_threshold: number;
 	padding: number;
@@ -73,7 +83,15 @@ export interface BatchRequest {
 	output_dir: string;
 	suffix: string;
 	remove_background: boolean;
+	removal_mode?: RemovalMode;
 	model_id: string;
+	mask_sharpness?: number;
+	edge_erode?: number;
+	bg_color?: string | null;
+	tolerance?: number;
+	smoothness?: number;
+	remove_inner_holes?: boolean;
+	decontaminate_edges?: boolean;
 	auto_trim: boolean;
 	alpha_threshold: number;
 	padding: number;

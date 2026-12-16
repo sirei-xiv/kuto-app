@@ -26,6 +26,7 @@
 		processSingleImage,
 		toAssetUrl
 	} from '$lib/api/tauri';
+	import ToggleSwitch from '$lib/components/ui/ToggleSwitch.svelte';
 	import BgSwitcher from '$lib/components/workspace/BgSwitcher.svelte';
 	import CompareSlider from '$lib/components/workspace/CompareSlider.svelte';
 	import Dropzone from '$lib/components/workspace/Dropzone.svelte';
@@ -428,11 +429,7 @@
 				<div class="space-y-2 rounded-lg border border-zinc-800 bg-zinc-950/60 p-3">
 					<label class="flex cursor-pointer items-center justify-between text-xs">
 						<span class="font-medium text-zinc-200">Largeur maximale</span>
-						<input
-							type="checkbox"
-							bind:checked={enableMaxWidth}
-							class="h-4 w-4 accent-[#00D1B2]"
-						/>
+						<ToggleSwitch bind:checked={enableMaxWidth} ariaLabel="Activer la largeur maximale" />
 					</label>
 					{#if enableMaxWidth}
 						<div class="flex items-center gap-2">
@@ -469,11 +466,7 @@
 						<span class="block text-xs font-medium text-zinc-200">Auto-Trim alpha</span>
 						<span class="block text-[11px] text-zinc-500">Utile sur PNG déjà détourés</span>
 					</div>
-					<input
-						type="checkbox"
-						bind:checked={autoTrim}
-						class="h-4 w-4 accent-[#00D1B2]"
-					/>
+					<ToggleSwitch bind:checked={autoTrim} ariaLabel="Activer Auto-Trim alpha" />
 				</label>
 
 				<div class="space-y-1.5 rounded-lg border border-zinc-800 bg-zinc-950/60 p-3">
@@ -514,7 +507,7 @@
 				type="button"
 				onclick={refreshPreview}
 				disabled={!sourcePath || previewLoading || exporting}
-				class="w-full rounded-lg border border-zinc-700 bg-zinc-800 px-4 py-2 text-xs font-medium text-zinc-200 transition-colors hover:border-zinc-600 hover:text-zinc-100 disabled:cursor-not-allowed disabled:opacity-40"
+				class="w-full rounded-lg border border-zinc-700 bg-zinc-800 px-4 py-2 text-xs font-medium text-zinc-200 transition-colors hover:border-zinc-600 hover:text-zinc-100 disabled:cursor-not-allowed disabled:border-zinc-800 disabled:bg-zinc-800 disabled:text-zinc-500"
 			>
 				Actualiser l’aperçu
 			</button>
@@ -523,7 +516,7 @@
 				type="button"
 				onclick={handleExport}
 				disabled={!sourcePath || exporting || previewLoading}
-				class="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#00D1B2] px-4 py-2.5 text-sm font-medium text-zinc-950 transition-colors hover:bg-[#00E5C3] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00D8FF] disabled:cursor-not-allowed disabled:opacity-40"
+				class="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#00D1B2] px-4 py-2.5 text-sm font-medium text-zinc-950 transition-colors hover:bg-[#00E5C3] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00D8FF] disabled:cursor-not-allowed disabled:bg-zinc-800 disabled:text-zinc-500 disabled:hover:bg-zinc-800"
 			>
 				{#if exporting}
 					<Loader2 class="h-4 w-4 animate-spin" />

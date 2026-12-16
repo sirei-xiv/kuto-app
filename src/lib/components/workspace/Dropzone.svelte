@@ -105,10 +105,10 @@
 		{/if}
 	</div>
 
-	<h2 class="mt-5 text-base font-semibold text-zinc-100">
+	<h2 class="mt-5 max-w-md text-balance text-base font-semibold text-zinc-100">
 		{isDragging ? 'Relâchez pour charger' : title}
 	</h2>
-	<p class="mt-1.5 max-w-sm text-xs leading-relaxed text-zinc-400">
+	<p class="mt-1.5 max-w-md text-balance text-xs leading-relaxed text-zinc-400">
 		{subtitle}
 	</p>
 
