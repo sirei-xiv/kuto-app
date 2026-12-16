@@ -3,7 +3,7 @@ use thiserror::Error;
 
 #[derive(Debug, Error)]
 pub enum AppError {
-    #[error("Erreur d'entrée/sortie : {0}")]
+    #[error("{}", format_io_error(.0))]
     Io(#[from] std::io::Error),
 
     #[error("Erreur réseau lors du téléchargement : {0}")]
@@ -32,6 +32,19 @@ pub enum AppError {
 
     #[error("Traitement annulé par l'utilisateur.")]
     Cancelled,
+}
+
+fn format_io_error(err: &std::io::Error) -> String {
+    if err.raw_os_error() == Some(112) || err.raw_os_error() == Some(28) {
+        return "Espace disque insuffisant pour enregistrer le fichier.".to_string();
+    }
+    match err.kind() {
+        std::io::ErrorKind::PermissionDenied => {
+            "Permission refusée pour lire ou écrire à cet emplacement.".to_string()
+        }
+        std::io::ErrorKind::NotFound => "Fichier ou dossier introuvable.".to_string(),
+        _ => format!("Erreur d'entrée/sortie : {err}"),
+    }
 }
 
 impl From<tauri::Error> for AppError {

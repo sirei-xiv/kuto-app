@@ -2,6 +2,9 @@ import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import type {
+	BatchProgress,
+	BatchRequest,
+	BatchSummary,
 	ExportImageRequest,
 	ExportResult,
 	ModelDownloadProgress,
@@ -28,18 +31,32 @@ export function formatError(err: unknown): string {
 }
 
 export function formatBytes(bytes: number): string {
-	if (bytes <= 0) return '0 o';
+	const abs = Math.abs(bytes);
+	if (abs <= 0) return '0 o';
 	const units = ['o', 'Ko', 'Mo', 'Go'];
-	const idx = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
-	const value = bytes / Math.pow(1024, idx);
+	const idx = Math.min(Math.floor(Math.log(abs) / Math.log(1024)), units.length - 1);
+	const value = abs / Math.pow(1024, idx);
 	const unit = units[idx] ?? 'o';
 	return `${value.toFixed(idx === 0 ? 0 : 1)} ${unit}`;
+}
+
+export function formatSignedBytes(savedBytes: number): string {
+	if (savedBytes === 0) return '0 o';
+	if (savedBytes > 0) return `-${formatBytes(savedBytes)}`;
+	return `+${formatBytes(Math.abs(savedBytes))}`;
 }
 
 export function getFileName(path: string): string {
 	const normalized = path.replace(/\\/g, '/');
 	const parts = normalized.split('/');
 	return parts[parts.length - 1] ?? path;
+}
+
+export function getParentDirLabel(path: string): string {
+	const normalized = path.replace(/\\/g, '/');
+	const lastSlash = normalized.lastIndexOf('/');
+	if (lastSlash <= 0) return '';
+	return normalized.slice(0, lastSlash);
 }
 
 export function getFileStem(path: string): string {
@@ -82,6 +99,34 @@ export async function pickImageFile(): Promise<string | null> {
 	});
 	if (typeof selected === 'string') return selected;
 	return null;
+}
+
+export async function pickMultipleImageFiles(): Promise<string[]> {
+	if (!isTauriRuntime()) return [];
+	const selected = await open({
+		multiple: true,
+		directory: false,
+		title: 'Sélectionner des images',
+		filters: [
+			{
+				name: 'Images (PNG, JPG, WebP)',
+				extensions: [...SUPPORTED_IMAGE_EXTENSIONS]
+			}
+		]
+	});
+	if (Array.isArray(selected)) return selected;
+	if (typeof selected === 'string') return [selected];
+	return [];
+}
+
+export async function pickDirectory(title = 'Sélectionner un dossier'): Promise<string | null> {
+	if (!isTauriRuntime()) return null;
+	const selected = await open({
+		multiple: false,
+		directory: true,
+		title
+	});
+	return typeof selected === 'string' ? selected : null;
 }
 
 export async function pickSaveImagePath(
@@ -128,10 +173,34 @@ export async function exportImage(request: ExportImageRequest): Promise<ExportRe
 	return invoke<ExportResult>('export_image', { request });
 }
 
+export async function runBatch(request: BatchRequest): Promise<BatchSummary> {
+	return invoke<BatchSummary>('run_batch', { request });
+}
+
+export async function cancelBatch(): Promise<void> {
+	return invoke<void>('cancel_batch');
+}
+
+export async function scanImageFolder(dirPath: string, recursive: boolean): Promise<string[]> {
+	return invoke<string[]>('scan_image_folder', { dirPath, recursive });
+}
+
+export async function openOutputFolder(path: string): Promise<void> {
+	return invoke<void>('open_output_folder', { path });
+}
+
 export async function onModelDownloadProgress(
 	handler: (payload: ModelDownloadProgress) => void
 ): Promise<UnlistenFn> {
 	return listen<ModelDownloadProgress>('model-download-progress', (event) => {
+		handler(event.payload);
+	});
+}
+
+export async function onBatchProgress(
+	handler: (payload: BatchProgress) => void
+): Promise<UnlistenFn> {
+	return listen<BatchProgress>('batch-progress', (event) => {
 		handler(event.payload);
 	});
 }

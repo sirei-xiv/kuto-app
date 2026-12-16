@@ -18,6 +18,10 @@ pub fn run() {
             commands::models_cmd::delete_model,
             commands::image_cmd::process_single_image,
             commands::image_cmd::export_image,
+            commands::batch_cmd::run_batch,
+            commands::batch_cmd::cancel_batch,
+            commands::batch_cmd::scan_image_folder,
+            commands::batch_cmd::open_output_folder,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Kuto application");
